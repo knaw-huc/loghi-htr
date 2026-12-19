@@ -146,6 +146,40 @@ def setup_logging() -> None:
         tf_logger.handlers.pop()
 
 
+def device_supports_mixed_precision(device: tf.config.PhysicalDevice) -> bool:
+    """
+    Checks whether a GPU supports efficient mixed precision (float16).
+
+    Parameters
+    ----------
+    device : tf.config.PhysicalDevice
+        The GPU device to check.
+
+    Returns
+    -------
+    bool
+        True if the device supports efficient mixed precision.
+
+    Notes
+    -----
+    NVIDIA GPUs report a CUDA compute capability; mixed precision needs 7.0 or
+    higher (Tensor Cores). Apple Silicon GPUs exposed through the
+    tensorflow-metal plugin report only ``{'device_name': 'METAL'}`` and
+    handle float16 natively, so they are treated as supported.
+    """
+
+    details = tf.config.experimental.get_device_details(device)
+    compute_capability = details.get('compute_capability')
+    if compute_capability is not None:
+        return compute_capability[0] >= 7
+    if details.get('device_name') == 'METAL':
+        return True
+
+    logging.warning("Could not determine mixed precision support for %s "
+                    "(device details: %s)", device.name, details)
+    return False
+
+
 def initialize_strategy(use_float32: bool,
                         active_gpus: list[str]) -> tf.distribute.Strategy:
     """
@@ -185,8 +219,7 @@ def initialize_strategy(use_float32: bool,
         # Check if all GPUs support mixed precision
         gpus_support_mixed_precision = bool(active_gpus)
         for device in active_gpus:
-            if tf.config.experimental.\
-                    get_device_details(device)['compute_capability'][0] < 7:
+            if not device_supports_mixed_precision(device):
                 gpus_support_mixed_precision = False
 
         # If all GPUs support mixed precision, enable it

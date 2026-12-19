@@ -60,3 +60,10 @@ jobs:
         python -m unittest tests/test_lr_schedule.py
       env:
         TF_CPP_MIN_LOG_LEVEL: '2'
+
+    - name: Test GPU mixed precision detection
+      if: always()
+      run: |
+        python -m unittest tests/test_environment.py
+      env:
+        TF_CPP_MIN_LOG_LEVEL: '2'
